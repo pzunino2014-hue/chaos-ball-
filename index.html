@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>chaos ball - full</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+:root{--panel:rgba(0,0,0,0.75);--btn:#222;--btnh:#444}
+html,body{height:100%;margin:0;font-family:system-ui, -apple-system, "Segoe UI", Roboto, Arial;background:#87ceeb;overflow:hidden}
+canvas{position:fixed;left:0;top:0;width:100%;height:100%;display:block}
+.menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45));z-index:2000;color:#fff}
+.menu h1,h3{margin:0;text-transform:lowercase}
+.menu .btn{font-size:28px;padding:14px 36px;margin:12px;border-radius:10px;border:0;background:var(--btn);color:#fff;cursor:pointer;transition:.12s}
+.menu .btn:hover{background:var(--btnh);transform:scale(1.05)}
+.panel{position:fixed;right:12px;top:12px;width:340px;max-height:calc(100% - 24px);overflow:auto;padding:12px;background:var(--panel);color:#fff;border-radius:8px;z-index:2100;font-size:14px}
+.panel.hidden{display:none}
+.leftPanel{position:fixed;left:12px;top:12px;width:260px;max-height:calc(100% - 24px);overflow:auto;padding:12px;background:var(--panel);color:#fff;border-radius:8px;z-index:2100}
+.tool{display:inline-block;margin:6px;padding:8px;border-radius:6px;cursor:grab;color:#fff;user-select:none}
+.tool-block{background:#654321;width:70px;height:24px;display:flex;align-items:center;justify-content:center}
+.tool-ramp{background:#996633;width:70px;height:24px;display:flex;align-items:center;justify-content:center}
+.tool-spike{background:#000;width:70px;height:16px;display:flex;align-items:center;justify-content:center}
+.tool-goal{background:gold;color:#000;width:70px;height:44px;display:flex;align-items:center;justify-content:center;font-weight:700}
+.tool-spawn{background:#2d8;width:70px;height:24px;display:flex;align-items:center;justify-content:center}
+.tool-moving{background:#5a8;width:70px;height:24px;display:flex;align-items:center;justify-content:center}
+.row{display:flex;gap:8px;align-items:center}
+.small{font-size:13px;opacity:.9}
+.input, input, textarea, select, button { font:inherit; }
+input[type="text"], textarea, input[type="number"]{width:100%;padding:6px;margin:6px 0;border-radius:6px;border:0}
+.small-btn{padding:6px 10px;border-radius:6px;border:0;background:#333;color:#fff;cursor:pointer}
+.small-btn:hover{background:#444}
+.list-item{background:rgba(255,255,255,0.03);padding:8px;margin-bottom:8px;border-radius:6px;display:flex;justify-content:space-between;align-items:center}
+.codebox{width:100%;padding:6px;border-radius:6px;background:#111;color:#fff;font-family:monospace;font-size:13px}
+#propsPanel{position:fixed;left:12px;bottom:12px;width:300px;background:var(--panel);padding:10px;border-radius:8px;color:#fff;z-index:2200;display:none}
+.pauseOverlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);z-index:2300;color:#fff;display:none}
+.small-muted{font-size:12px;opacity:.85}
+.selectionBox{position:fixed;left:12px;top:calc(50% + 140px);z-index:2200;background:var(--panel);padding:8px;border-radius:6px;color:#fff}
+@media(max-width:900px){.panel{width:260px;right:8px}.leftPanel{width:200px;left:8px}}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<!-- main menu -->
+<div id="menu" class="menu">
+  <h1>chaos ball</h1>
+  <h3>by alexzuni</h3>
+  <button id="btn_test" class="btn">test level</button>
+  <button id="btn_online" class="btn">online levels</button>
+  <button id="btn_create" class="btn">create level</button>
+  <div class="small-muted" style="margin-top:8px">controls: a/d or arrowleft/arrowright to move • w / arrowup / space to jump • esc to pause</div>
+</div>
+
+<!-- editor left palette -->
+<div id="leftPanel" class="leftPanel" style="display:none">
+  <h4 style="margin:4px 0;text-transform:lowercase">objects (drag to scene)</h4>
+  <div id="palette">
+    <div class="tool tool-block" draggable="true" data-type="block">block</div>
+    <div class="tool tool-ramp" draggable="true" data-type="ramp">ramp</div>
+    <div class="tool tool-spawn" draggable="true" data-type="spawn">spawn</div>
+    <div class="tool tool-goal" draggable="true" data-type="goal">goal</div>
+    <div class="tool tool-spike" draggable="true" data-type="spike">hazard</div>
+    <div class="tool tool-moving" draggable="true" data-type="moving">moving</div>
+  </div>
+  <hr style="border:0;height:8px;background:rgba(255,255,255,0.03);margin:10px 0" />
+  <label class="small">creator (required before publishing)</label>
+  <input id="creatorInput" type="text" placeholder="your name" />
+  <label class="small">level name</label>
+  <input id="levelName" type="text" placeholder="level title (required to publish)" />
+  <label class="small">description (optional)</label>
+  <input id="levelDesc" type="text" placeholder="short description" />
+  <div style="margin-top:8px" class="row">
+    <button id="btn_playtest" class="small-btn">playtest</button>
+    <button id="btn_publish" class="small-btn">publish</button>
+    <button id="btn_clear" class="small-btn">clear</button>
+  </div>
+  <label class="small" style="margin-top:8px">level code (after publish)</label>
+  <div style="display:flex;gap:6px;align-items:center">
+    <input id="levelCode" class="codebox" readonly />
+    <button id="copyCode" class="small-btn">copy</button>
+  </div>
+  <div class="small-muted" style="margin-top:8px">you must reach the goal in playtest to verify before publishing.</div>
+  <div class="small-muted" style="margin-top:8px">map size: 2000 x 1000</div>
+</div>
+
+<!-- right panel - online list -->
+<div id="onlinePanel" class="panel hidden">
+  <h4 style="text-transform:lowercase;margin:4px 0">online levels</h4>
+  <div class="row"><input id="searchInput" type="text" placeholder="paste code to search"><button id="searchBtn" class="small-btn">search</button></div>
+  <div id="searchResult" style="margin-top:8px"></div>
+  <hr style="border:0;height:8px;background:rgba(255,255,255,0.03);margin:10px 0" />
+  <div id="onlineList"></div>
+  <div style="margin-top:8px"><button id="closeOnline" class="small-btn">close</button></div>
+</div>
+
+<!-- properties panel -->
+<div id="propsPanel">
+  <h4 style="margin:0 0 6px 0;text-transform:lowercase">object properties</h4>
+  <div class="row"><label class="small">type: <span id="propType" class="small-muted"></span></label></div>
+  <div style="margin-top:6px">
+    <label class="small">x <input id="propX" type="number"></label>
+    <label class="small">y <input id="propY" type="number"></label>
+    <label class="small">w <input id="propW" type="number"></label>
+    <label class="small">h <input id="propH" type="number"></label>
+    <label class="small">color <input id="propColor" type="color"></label>
+    <label class="small">rotation <input id="propRot" type="number" step="1"></label>
+    <label class="small">flip <input id="propFlip" type="checkbox"></label>
+  </div>
+  <div style="margin-top:8px" class="row">
+    <button id="propApply" class="small-btn">apply</button>
+    <button id="propDelete" class="small-btn">delete</button>
+    <button id="propClose" class="small-btn">close</button>
+  </div>
+</div>
+
+<!-- pause overlay -->
+<div id="pause" class="pauseOverlay" style="display:none">
+  <h2 style="text-transform:lowercase;margin:0 0 10px 0">paused</h2>
+  <div style="display:flex;gap:10px"><button id="pauseResume" class="small-btn">resume</button><button id="pauseRestart" class="small-btn">restart level</button><button id="pauseMenu" class="small-btn">back to menu</button></div>
+</div>
+
+<script>
+/* chaos ball - full single-file app
+   features implemented:
+   - menu, test random map, online (localStorage) list & search, editor with drag & drop palette,
+   - selection, properties panel, playtest verification, unique code generation, publish, copy code
+   - pause overlay (esc) with resume/restart/menu
+   - moving platforms, ramps (basic slope), spawn, goal, spike
+   - controls: a/d or arrowleft/right, w/arrowup/space jump
+   - camera & large map (2000x1000)
+   - ui texts in lowercase
+*/
+
+/* --------- canvas & state ---------- */
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d', { alpha: false });
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.addEventListener('resize', () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; });
+
+const MAP_W = 2000, MAP_H = 1000;
+let camera = { x: 0, y: 0 };
+
+/* modes: 'menu','play','editor-playtest','editor','online' */
+let mode = 'menu';
+
+const STORAGE_KEY = 'chaos_online_levels_v2';
+
+/* input */
+let keys = {};
+window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+/* UI elements */
+const menuEl = document.getElementById('menu');
+const leftPanel = document.getElementById('leftPanel');
+const onlinePanel = document.getElementById('onlinePanel');
+const propsPanel = document.getElementById('propsPanel');
+const pauseEl = document.getElementById('pause');
+
+const btn_test = document.getElementById('btn_test');
+const btn_online = document.getElementById('btn_online');
+const btn_create = document.getElementById('btn_create');
+
+const btn_playtest = document.getElementById('btn_playtest');
+const btn_publish = document.getElementById('btn_publish');
+const btn_clear = document.getElementById('btn_clear');
+
+const creatorInput = document.getElementById('creatorInput');
+const levelNameInput = document.getElementById('levelName');
+const levelDescInput = document.getElementById('levelDesc');
+const levelCodeInput = document.getElementById('levelCode');
+const copyCodeBtn = document.getElementById('copyCode');
+
+const searchInput = document.getElementById('searchInput');
+const searchBtn = document.getElementById('searchBtn');
+const searchResult = document.getElementById('searchResult');
+
+const onlineList = document.getElementById('onlineList');
+
+const pauseResume = document.getElementById('pauseResume');
+const pauseRestart = document.getElementById('pauseRestart');
+const pauseMenu = document.getElementById('pauseMenu');
+
+const props = {
+  type: document.getElementById('propType'),
+  x: document.getElementById('propX'),
+  y: document.getElementById('propY'),
+  w: document.getElementById('propW'),
+  h: document.getElementById('propH'),
+  color: document.getElementById('propColor'),
+  rot: document.getElementById('propRot'),
+  flip: document.getElementById('propFlip'),
+  apply: document.getElementById('propApply'),
+  del: document.getElementById('propDelete'),
+  close: document.getElementById('propClose')
+};
+
+/* editor model */
+let editorModel = {
+  creator: '',
+  name: '',
+  description: '',
+  verified: false,
+  objects: [], // object structure: {id,type,x,y,w,h,color,rot,extra}
+  spawn: null // {x,y}
+};
+let objectId = 1;
+
+/* play model (currentObjects & spawn) */
+let currentObjects = [];
+let currentSpawn = null;
+
+/* player */
+let player = null;
+
+/* pause state */
+let paused = false;
+
+/* dragging from palette */
+let paletteDrag = null;
+
+/* selection in editor */
+let selectedObj = null;
+
+/* helpers: unique code generation */
+function loadOnline() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch(e){ return []; }
+}
+function saveOnline(arr) { localStorage.setItem(STORAGE_KEY, JSON.stringify(arr)); }
+function genCode() {
+  const existing = new Set(loadOnline().map(l => l.code));
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  for (let i = 0; i < 10000; i++) {
+    let s = '';
+    for (let j = 0; j < 8; j++) s += chars[Math.floor(Math.random() * chars.length)];
+    if (!existing.has(s)) return s;
+  }
+  return 'c' + Date.now().toString(36);
+}
+
+/* canvas event helpers for palette drag/drop & editor object move/select */
+canvas.addEventListener('dragover', e => e.preventDefault());
+canvas.addEventListener('drop', e => {
+  e.preventDefault();
+  if (!paletteDrag) return;
+  if (!isEditorActive()) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left + camera.x;
+  const y = e.clientY - rect.top + camera.y;
+  const obj = makeObject(paletteDrag.type, x - paletteDrag.w/2, y - paletteDrag.h/2);
+  // push to editor
+  if (obj.type === 'spawn') {
+    editorModel.spawn = { x: obj.x + obj.w/2, y: obj.y + obj.h/2 };
+  }
+  editorModel.objects.push(obj);
+  paletteDrag = null;
+});
+document.querySelectorAll('.tool[draggable="true"], .tool-block[draggable="true"]').forEach(el=>{
+  el.addEventListener('dragstart', e => {
+    const t = e.target.dataset.type || e.target.getAttribute('data-type') || e.target.classList.contains('tool-block') ? 'block' : e.target.dataset.type;
+    paletteDrag = { type: e.target.dataset.type, w: e.target.offsetWidth * 1.6, h: e.target.offsetHeight, color: window.getComputedStyle(e.target).backgroundColor };
+  });
+});
+
+/* create objects */
+function makeObject(type, x, y) {
+  const base = { id: objectId++, type, x: Math.round(x), y: Math.round(y), w: 120, h: 24, color: '#654321', rot: 0, flip: false, extra: {} };
+  if (type === 'ramp') { base.w = 160; base.h = -60; base.color = '#996633'; }
+  if (type === 'spike') { base.w = 64; base.h = 20; base.color = '#000'; }
+  if (type === 'goal') { base.w = 64; base.h = 48; base.color = 'gold'; }
+  if (type === 'spawn') { base.w = 32; base.h = 32; base.color = '#2d8'; }
+  if (type === 'moving') { base.w = 120; base.h = 20; base.color = '#5a8'; base.extra = { dx: 120, speed: 1.4, dir: 1, originX: x }; }
+  return base;
+}
+
+/* UI wiring - menu buttons */
+btn_test.addEventListener('click', () => startRandomTest());
+btn_online.addEventListener('click', () => showOnline());
+btn_create.addEventListener('click', () => {
+  const name = prompt('enter creator name (will show on published levels):', editorModel.creator || '');
+  if (!name) return alert('creator name required to enter editor');
+  editorModel.creator = name.trim();
+  creatorInput.value = editorModel.creator;
+  showEditor();
+});
+
+/* editor buttons */
+btn_playtest.addEventListener('click', () => {
+  // load fields
+  editorModel.name = levelNameInput.value.trim();
+  editorModel.description = levelDescInput.value.trim();
+  if (!editorModel.spawn && !editorModel.objects.some(o=>o.type==='spawn')) {
+    return alert('place a spawn point before playtesting (drag spawn to scene).');
+  }
+  // copy objects to play
+  editorModel.verified = false;
+  startEditorPlaytest();
+});
+btn_publish.addEventListener('click', () => {
+  // validate
+  editorModel.creator = creatorInput.value.trim();
+  if (!editorModel.creator) return alert('creator name required');
+  const name = levelNameInput.value.trim();
+  if (!name) return alert('level name required');
+  if (!editorModel.verified) return alert('you must verify the level by playtesting and reaching the goal before publishing');
+  if (!editorModel.objects.some(o=>o.type==='goal')) return alert('place a goal before publishing');
+  // build level
+  const lvl = {
+    name,
+    description: levelDescInput.value.trim(),
+    creator: editorModel.creator,
+    objects: JSON.parse(JSON.stringify(editorModel.objects)),
+    spawn: editorModel.spawn ? {...editorModel.spawn} : findSpawnInObjects(editorModel.objects),
+    timestamp: Date.now()
+  };
+  lvl.code = genCode();
+  const arr = loadOnline();
+  arr.push(lvl);
+  saveOnline(arr);
+  levelCodeInput.value = lvl.code;
+  alert('level published • code: ' + lvl.code);
+  refreshOnlineList();
+});
+btn_clear.addEventListener('click', ()=> {
+  if (!confirm('clear the scene?')) return;
+  editorModel.objects = [];
+  editorModel.spawn = null;
+  deselect();
+});
+
+/* copy code */
+copyCodeBtn.addEventListener('click', ()=> {
+  const code = levelCodeInput.value;
+  if (!code) return;
+  navigator.clipboard?.writeText(code).then(()=> alert('code copied'));
+});
+
+/* online search */
+searchBtn.addEventListener('click', () => {
+  const code = searchInput.value.trim();
+  if (!code) return;
+  const arr = loadOnline();
+  const found = arr.find(l => l.code === code);
+  if (!found) { searchResult.textContent = 'not found'; return; }
+  searchResult.innerHTML = `<div class="list-item"><div style="flex:1"><strong>${escape(found.name)}</strong><div class="small-muted">by ${escape(found.creator)}</div><div class="small-muted">${escape(found.description || '')}</div></div><div style="text-align:right"><div class="small-muted">code: ${found.code}</div><div style="margin-top:6px"><button class="small-btn" id="__play_search">play</button><button class="small-btn" id="__copy_search">copy</button></div></div></div>`;
+  document.getElementById('__play_search').addEventListener('click', ()=> { startPlayLevel(found.objects, found.spawn || findSpawnInObjects(found.objects)); });
+  document.getElementById('__copy_search').addEventListener('click', ()=> { navigator.clipboard?.writeText(found.code).then(()=>alert('code copied')); });
+});
+
+/* online list refresh */
+function refreshOnlineList() {
+  onlineList.innerHTML = '';
+  const arr = loadOnline().sort((a,b)=>b.timestamp - a.timestamp);
+  for (let lvl of arr) {
+    const div = document.createElement('div');
+    div.className = 'list-item';
+    div.innerHTML = `<div style="flex:1"><strong>${escape(lvl.name)}</strong><div class="small-muted">by ${escape(lvl.creator)}</div><div class="small-muted">${escape(lvl.description||'')}</div></div>
+      <div style="text-align:right"><div class="small-muted">code: ${lvl.code}</div><div style="margin-top:6px"><button class="small-btn play-btn" data-code="${lvl.code}">play</button> <button class="small-btn copy-btn" data-code="${lvl.code}">copy</button></div></div>`;
+    onlineList.appendChild(div);
+  }
+  // handlers
+  onlineList.querySelectorAll('.play-btn').forEach(b=> b.addEventListener('click', e=>{
+    const code = e.currentTarget.dataset.code;
+    const arr = loadOnline();
+    const found = arr.find(x=>x.code===code);
+    if (!found) return alert('not found');
+    startPlayLevel(found.objects, found.spawn || findSpawnInObjects(found.objects));
+  }));
+  onlineList.querySelectorAll('.copy-btn').forEach(b=> b.addEventListener('click', e=>{
+    const code = e.currentTarget.dataset.code; navigator.clipboard?.writeText(code).then(()=>alert('code copied'));
+  }));
+}
+
+/* show/hide panels */
+function showEditor() {
+  mode = 'editor';
+  menuEl.style.display = 'none';
+  leftPanel.style.display = 'block';
+  onlinePanel.classList.add('hidden');
+  propsPanel.style.display = 'none';
+  refreshOnlineList();
+  // load inputs
+  creatorInput.value = editorModel.creator || '';
+  levelNameInput.value = editorModel.name || '';
+  levelDescInput.value = editorModel.description || '';
+  levelCodeInput.value = '';
+}
+function showOnline() {
+  mode = 'online';
+  menuEl.style.display = 'none';
+  leftPanel.style.display = 'none';
+  onlinePanel.classList.remove('hidden');
+  propsPanel.style.display = 'none';
+  refreshOnlineList();
+}
+function showMenu() {
+  mode = 'menu';
+  menuEl.style.display = 'flex';
+  leftPanel.style.display = 'none';
+  onlinePanel.classList.add('hidden');
+  propsPanel.style.display = 'none';
+  levelCodeInput.value = '';
+}
+
+/* pause handling */
+function togglePause(on) {
+  paused = (typeof on === 'boolean') ? on : !paused;
+  pauseEl.style.display = paused ? 'flex' : 'none';
+}
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    // open pause only when playing
+    if (mode === 'play' || mode === 'editor-playtest') {
+      togglePause();
+    } else if (mode === 'editor') {
+      // in editor, esc closes props or returns to menu
+      if (propsPanel.style.display !== 'none') { propsPanel.style.display = 'none'; deselect(); }
+      else { showMenu(); }
+    } else {
+      // close menus
+      showMenu();
+    }
+  }
+});
+pauseResume.addEventListener('click', ()=> togglePause(false));
+pauseRestart.addEventListener('click', ()=> { if (player && currentSpawn) createPlayerAtSpawn(currentSpawn); togglePause(false); });
+pauseMenu.addEventListener('click', ()=> { showMenu(); togglePause(false); });
+
+/* properties handling */
+props.apply.addEventListener('click', ()=> {
+  if (!selectedObj) return;
+  selectedObj.x = Number(props.x.value);
+  selectedObj.y = Number(props.y.value);
+  selectedObj.w = Number(props.w.value);
+  selectedObj.h = Number(props.h.value);
+  selectedObj.color = props.color.value;
+  selectedObj.rot = Number(props.rot.value);
+  selectedObj.flip = props.flip.checked;
+  // if spawn, update editorModel.spawn
+  if (selectedObj.type === 'spawn') editorModel.spawn = { x: selectedObj.x + selectedObj.w/2, y: selectedObj.y + selectedObj.h/2 };
+  propsPanel.style.display = 'none';
+});
+props.del.addEventListener('click', ()=> {
+  if (!selectedObj) return;
+  editorModel.objects = editorModel.objects.filter(o=>o.id !== selectedObj.id);
+  if (selectedObj.type === 'spawn') editorModel.spawn = null;
+  deselect();
+  propsPanel.style.display = 'none';
+});
+props.close.addEventListener('click', ()=> { propsPanel.style.display = 'none'; deselect(); });
+
+/* selection/deselection */
+function selectObject(obj) {
+  selectedObj = obj;
+  props.type.textContent = obj.type;
+  props.x.value = Math.round(obj.x);
+  props.y.value = Math.round(obj.y);
+  props.w.value = Math.round(obj.w);
+  props.h.value = Math.round(obj.h);
+  props.color.value = toHex(obj.color || '#ffffff');
+  props.rot.value = obj.rot || 0;
+  props.flip.checked = !!obj.flip;
+  propsPanel.style.display = 'block';
+}
+function deselect() { selectedObj = null; propsPanel.style.display = 'none'; }
+
+/* editor mouse interactions: pick & drag objects */
+let pointerDown = false, draggingObj = null, dragOffset = { x:0, y:0 };
+
+canvas.addEventListener('pointerdown', e => {
+  pointerDown = true;
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left + camera.x;
+  const my = e.clientY - rect.top + camera.y;
+  if (isEditorActive()) {
+    // check top-down
+    for (let i = editorModel.objects.length - 1; i >= 0; i--) {
+      const o = editorModel.objects[i];
+      if (pointIn(o, mx, my)) {
+        draggingObj = o;
+        dragOffset.x = mx - o.x;
+        dragOffset.y = my - o.y;
+        selectObject(o);
+        return;
+      }
+    }
+    // clicked empty -> deselect
+    deselect();
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!pointerDown) return;
+  if (draggingObj && isEditorActive()) {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left + camera.x;
+    const my = e.clientY - rect.top + camera.y;
+    draggingObj.x = mx - dragOffset.x;
+    draggingObj.y = my - dragOffset.y;
+    // if spawn, update model spawn
+    if (draggingObj.type === 'spawn') editorModel.spawn = { x: draggingObj.x + draggingObj.w/2, y: draggingObj.y + draggingObj.h/2 };
+    // refresh props inputs if open
+    if (selectedObj && selectedObj.id === draggingObj.id) {
+      props.x.value = Math.round(draggingObj.x);
+      props.y.value = Math.round(draggingObj.y);
+    }
+  }
+});
+window.addEventListener('pointerup', () => { pointerDown = false; draggingObj = null; });
+
+function pointIn(o, x, y) { return x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h; }
+
+/* playing: start random test */
+function startRandomTest() {
+  // build a simple platform progression to an elevated goal
+  const objs = [];
+  // ground
+  objs.push(makeObject('block', 0, 920)); objs[objs.length-1].w = MAP_W; objs[objs.length-1].h = 120;
+  // platforms
+  let px = 160;
+  for (let i=0;i<8;i++){
+    const py = 720 - i*70 + (Math.random()*40 - 20);
+    const w = 120 + Math.floor(Math.random()*80);
+    const b = makeObject('block', px, py); b.w = w; b.h = 18; b.color = '#8b5a2b';
+    objs.push(b);
+    // occasional spike
+    if (Math.random() < 0.35) { const s = makeObject('spike', px + w - 40, py + 18); s.w = 40; s.h = 16; objs.push(s); }
+    px += w + 110 + Math.random()*40;
+  }
+  const goalX = Math.min(px + 80, MAP_W - 220);
+  const goal = makeObject('goal', goalX, 540); goal.w = 64; goal.h = 48; objs.push(goal);
+  const spawn = { x: 80, y: 760 };
+  startPlayLevel(objs, spawn);
+}
+
+/* start play level with objects and spawn */
+function startPlayLevel(objects, spawn) {
+  currentObjects = JSON.parse(JSON.stringify(objects || []));
+  currentObjects.forEach(o => { if (!o.color) o.color = (o.type==='goal' ? 'gold' : (o.type==='ramp' ? '#996633' : '#654321')); if (o.type==='moving' && !o.extra) o.extra={dx:120,speed:1.4,dir:1,originX:o.x}; });
+  currentSpawn = spawn || findSpawnInObjects(currentObjects) || { x: 80, y: 760 };
+  createPlayerAtSpawn(currentSpawn);
+  menuEl.style.display = 'none';
+  leftPanel.style.display = 'none';
+  onlinePanel.classList.add('hidden');
+  propsPanel.style.display = 'none';
+  mode = (editorModel.verified ? 'play' : 'play'); // normal play
+  paused = false;
+  pauseEl.style.display = 'none';
+}
+
+/* start editor playtest copy */
+function startEditorPlaytest() {
+  const copy = JSON.parse(JSON.stringify(editorModel.objects));
+  const spawn = editorModel.spawn || findSpawnInObjects(copy) || { x: 80, y: 760 };
+  startPlayLevel(copy, spawn);
+  mode = 'editor-playtest';
+}
+
+/* find spawn in object list */
+function findSpawnInObjects(list) {
+  for (let o of list) if (o.type === 'spawn') return { x: o.x + o.w/2, y: o.y + o.h/2 };
+  return null;
+}
+
+/* create player object at spawn */
+function createPlayerAtSpawn(spawn) {
+  player = { x: spawn.x || 80, y: spawn.y || 760, vx: 0, vy: 0, r: 18, rot: 0 };
+  camera.x = Math.max(0, Math.min(MAP_W - W, player.x - W/2));
+  camera.y = Math.max(0, Math.min(MAP_H - H, player.y - H/2));
+}
+
+/* physics & collisions */
+function rectCircle(rect, circ) {
+  const cx = Math.max(rect.x, Math.min(circ.x, rect.x + rect.w));
+  const cy = Math.max(rect.y, Math.min(circ.y, rect.y + rect.h));
+  const dx = circ.x - cx, dy = circ.y - cy;
+  return dx*dx + dy*dy < (circ.r * circ.r);
+}
+
+/* ramp collision: top edge is linear from (x, y+h) to (x+w, y)
+   if circ bottom > rampY(x) then place on ramp
+*/
+function rampCollision(r, circ) {
+  const relX = circ.x - r.x;
+  if (relX < 0 || relX > r.w) return false;
+  const m = r.h / r.w; // maybe negative
+  const rampY = r.y + m * relX;
+  if (circ.y + circ.r > rampY && circ.y - circ.r < rampY + 60) {
+    circ.y = rampY - circ.r;
+    circ.vy = 0;
+    return true;
+  }
+  return false;
+}
+
+/* update play state */
+function updatePlay() {
+  if (!player || paused) return;
+  // moving platforms AI
+  currentObjects.forEach(o => {
+    if (o.type === 'moving') {
+      if (!o.extra.originX) o.extra.originX = o.x;
+      o.x += o.extra.speed * o.extra.dir;
+      if (o.x > o.extra.originX + (o.extra.dx || 120)) o.extra.dir = -1;
+      if (o.x < o.extra.originX - (o.extra.dx || 120)) o.extra.dir = 1;
+    }
+  });
+
+  // controls
+  const left = keys['a'] || keys['arrowleft'];
+  const right = keys['d'] || keys['arrowright'];
+  const jump = keys['w'] || keys['arrowup'] || keys[' '];
+
+  if (left) player.vx -= 0.7;
+  if (right) player.vx += 0.7;
+
+  player.vy += 0.6; // gravity
+  player.x += player.vx;
+  player.y += player.vy;
+  player.rot += player.vx * 0.03;
+
+  // collisions & ground check
+  let onGround = false;
+  for (let o of currentObjects) {
+    if (o.type === 'block' || o.type === 'moving') {
+      if (rectCircle(o, player) && player.vy >= 0) {
+        player.y = o.y - player.r;
+        player.vy = 0;
+        onGround = true;
+      }
+    } else if (o.type === 'ramp') {
+      if (rampCollision(o, player)) onGround = true;
+    } else if (o.type === 'spike') {
+      if (rectCircle(o, player)) { // died -> respawn
+        createPlayerAtSpawn(currentSpawn);
+        return;
+      }
+    } else if (o.type === 'goal') {
+      if (rectCircle(o, player)) {
+        if (mode === 'editor-playtest') {
+          editorModel.verified = true;
+          alert('level verified • you reached the goal in playtest. now you can publish.');
+          // return to editor and load its objects (editor untouched)
+          loadEditorSceneAfterPlaytest();
+          return;
+        } else {
+          alert('victory!');
+          createPlayerAtSpawn(currentSpawn);
+          return;
+        }
+      }
+    }
+  }
+
+  if (jump && onGround) player.vy = -12;
+
+  if (onGround) player.vx *= 0.92;
+  player.vx *= 0.998;
+
+  // bounds/falling
+  if (player.x < 0) { player.x = 0; player.vx = 0; }
+  if (player.x > MAP_W) { player.x = MAP_W; player.vx = 0; }
+  if (player.y > MAP_H + 200) createPlayerAtSpawn(currentSpawn);
+
+  // camera follow
+  camera.x = Math.max(0, Math.min(MAP_W - W, player.x - W/2));
+  camera.y = Math.max(0, Math.min(MAP_H - H, player.y - H/2));
+}
+
+/* draw */
+function draw() {
+  // bg
+  ctx.fillStyle = '#87ceeb';
+  ctx.fillRect(0,0,W,H);
+  // world
+  ctx.save();
+  ctx.translate(-camera.x, -camera.y);
+  // map ground color
+  ctx.fillStyle = '#a4d9a5';
+  ctx.fillRect(0,0,MAP_W,MAP_H);
+
+  // determine which object list to draw
+  const list = (mode === 'editor' || mode === 'editor-playtest') && leftPanel.style.display !== 'none' ? editorModel.objects : currentObjects;
+  for (let o of list) {
+    if (o.type === 'block') {
+      ctx.fillStyle = o.color || '#654321';
+      ctx.fillRect(o.x, o.y, o.w, o.h);
+    } else if (o.type === 'spike') {
+      ctx.fillStyle = o.color || '#000';
+      const step = 12;
+      for (let i = 0; i < o.w; i += step) {
+        ctx.beginPath();
+        ctx.moveTo(o.x + i, o.y + o.h);
+        ctx.lineTo(o.x + i + step/2, o.y);
+        ctx.lineTo(o.x + i + step, o.y + o.h);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (o.type === 'goal') {
+      ctx.fillStyle = o.color || 'gold';
+      ctx.fillRect(o.x, o.y, o.w, o.h);
+      ctx.fillStyle = '#000';
+      ctx.fillText('goal', o.x + 6, o.y + o.h/2 + 4);
+    } else if (o.type === 'spawn') {
+      ctx.fillStyle = o.color || '#2d8';
+      ctx.beginPath();
+      ctx.arc(o.x + o.w/2, o.y + o.h/2, Math.max(6, o.w/2), 0, Math.PI*2);
+      ctx.fill();
+    } else if (o.type === 'ramp') {
+      ctx.fillStyle = o.color || '#996633';
+      ctx.beginPath();
+      ctx.moveTo(o.x, o.y + o.h);
+      ctx.lineTo(o.x + o.w, o.y);
+      ctx.lineTo(o.x + o.w, o.y + o.h);
+      ctx.closePath();
+      ctx.fill();
+    } else if (o.type === 'moving') {
+      ctx.fillStyle = o.color || '#5a8';
+      ctx.fillRect(o.x, o.y, o.w, o.h);
+    }
+    // highlight selection in editor
+    if (mode === 'editor' && selectedObj && selectedObj.id === o.id) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(o.x - 2, o.y - 2, o.w + 4, o.h + 4);
+    }
+  }
+
+  // draw player
+  if (player) {
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.rotate(player.rot);
+    ctx.fillStyle = '#e23';
+    ctx.beginPath();
+    ctx.arc(0,0,player.r,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/* main loop */
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(40, now - last);
+  last = now;
+  if ((mode === 'play' || mode === 'editor-playtest') && !paused) updatePlay(dt);
+  // when in editor and not playtesting, camera may be free - keep centered on spawn or remain static
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* helpers: open/close panels */
+function isEditorActive() { return mode === 'editor' || (mode === 'editor-playtest' && leftPanel.style.display !== 'none'); }
+function loadEditorSceneAfterPlaytest() {
+  // return to editor view (preserve editorModel objects)
+  leftPanel.style.display = 'block';
+  menuEl.style.display = 'none';
+  // verified flag will be true
+  propsPanel.style.display = 'none';
+  mode = 'editor';
+  // show code field cleared until publish
+  levelCodeInput.value = '';
+}
+function loadEditorFromModel() {
+  leftPanel.style.display = 'block';
+  menuEl.style.display = 'none';
+  onlinePanel.classList.add('hidden');
+  mode = 'editor';
+}
+
+/* editor autosave/load */
+function autosaveEditor() {
+  const data = { creator: editorModel.creator, name: levelNameInput.value, desc: levelDescInput.value, objects: editorModel.objects, spawn: editorModel.spawn };
+  localStorage.setItem('chaos_editor_autosave_v1', JSON.stringify(data));
+}
+setInterval(autosaveEditor, 4000);
+(function loadAutosave(){
+  try {
+    const raw = localStorage.getItem('chaos_editor_autosave_v1');
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (d.creator) { editorModel.creator = d.creator; creatorInput.value = d.creator; }
+    if (d.name) levelNameInput.value = d.name;
+    if (d.desc) levelDescInput.value = d.desc;
+    if (d.objects) editorModel.objects = d.objects;
+    if (d.spawn) editorModel.spawn = d.spawn;
+  } catch(e){}
+})();
+
+/* load online list on start */
+refreshOnlineList();
+
+/* clicking on canvas in editor: select object top-down */
+canvas.addEventListener('pointerdown', e => {
+  if (!isEditorActive()) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left + camera.x;
+  const my = e.clientY - rect.top + camera.y;
+  for (let i = editorModel.objects.length - 1; i >= 0; i--) {
+    const o = editorModel.objects[i];
+    if (pointIn(o, mx, my)) { selectObjectEditor(o); return; }
+  }
+  deselect();
+});
+
+/* editor selection helper */
+function selectObjectEditor(o) {
+  selectedObj = o;
+  // populate props
+  props.type.textContent = o.type;
+  props.x.value = Math.round(o.x);
+  props.y.value = Math.round(o.y);
+  props.w.value = Math.round(o.w);
+  props.h.value = Math.round(o.h);
+  props.color.value = toHex(o.color || '#ffffff');
+  props.rot.value = o.rot || 0;
+  props.flip.checked = !!o.flip;
+  propsPanel.style.display = 'block';
+}
+
+/* deselect */
+function deselect() {
+  selectedObj = null;
+  propsPanel.style.display = 'none';
+}
+
+/* util: find spawn in editor objects */
+function findSpawnInObjects(list) {
+  for (let o of list) if (o.type === 'spawn') return { x: o.x + o.w/2, y: o.y + o.h/2 };
+  return null;
+}
+
+/* load editor model to current view (when opening editor) */
+function editorModelToView() {
+  // nothing to do; draw uses editorModel.objects directly when leftPanel displayed
+}
+
+/* helper functions */
+function pointIn(o,x,y) { return x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h; }
+function escape(s) { return (s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function toHex(c) {
+  if (!c) return '#ffffff';
+  if (c[0] === '#') return c;
+  const m = c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (!m) return '#ffffff';
+  const r = parseInt(m[1]).toString(16).padStart(2,'0');
+  const g = parseInt(m[2]).toString(16).padStart(2,'0');
+  const b = parseInt(m[3]).toString(16).padStart(2,'0');
+  return `#${r}${g}${b}`;
+}
+
+/* refresh online list UI */
+function refreshOnlineList() {
+  // lazy called by other functions
+  const arr = loadOnline().sort((a,b)=>b.timestamp - a.timestamp);
+  const container = document.getElementById('onlineList');
+  container.innerHTML = '';
+  for (let lvl of arr) {
+    const div = document.createElement('div');
+    div.className = 'list-item';
+    div.innerHTML = `<div style="flex:1"><strong>${escape(lvl.name)}</strong><div class="small-muted">by ${escape(lvl.creator)}</div><div class="small-muted">${escape(lvl.description||'')}</div></div>
+      <div style="text-align:right"><div class="small-muted">code: ${lvl.code}</div><div style="margin-top:6px"><button class="small-btn" data-code="${lvl.code}">play</button> <button class="small-btn copy" data-code="${lvl.code}">copy</button></div></div>`;
+    container.appendChild(div);
+  }
+  container.querySelectorAll('[data-code]').forEach(b => b.addEventListener('click', e => {
+    const code = e.currentTarget.dataset.code;
+    const arr = loadOnline();
+    const found = arr.find(x=>x.code===code);
+    if (!found) return alert('level not found');
+    startPlayLevel(found.objects, found.spawn || findSpawnInObjects(found.objects));
+  }));
+  container.querySelectorAll('.copy').forEach(b => b.addEventListener('click', e => {
+    navigator.clipboard?.writeText(e.currentTarget.dataset.code).then(()=>alert('code copied'));
+  }));
+}
+
+/* return to editor after successful verification */
+function loadEditorSceneAfterPlaytest() {
+  leftPanel.style.display = 'block';
+  menuEl.style.display = 'none';
+  onlinePanel.classList.add('hidden');
+  propsPanel.style.display = 'none';
+  mode = 'editor';
+  // we preserve editorModel.objects as they were (playtest used a copy)
+}
+
+/* when publishing, we want editorModel.objects to remain the same (they were not modified by playtest)
+   but we did allow editorModel.verified = true.
+*/
+
+/* start editor visible from menu - copy autosave if exists */
+function showEditor() {
+  // ensure editorModel creator loaded
+  creatorInput.value = editorModel.creator || '';
+  levelNameInput.value = editorModel.name || '';
+  levelDescInput.value = editorModel.description || '';
+  leftPanel.style.display = 'block';
+  menuEl.style.display = 'none';
+  onlinePanel.classList.add('hidden');
+  propsPanel.style.display = 'none';
+  mode = 'editor';
+}
+
+/* initial online list population */
+refreshOnlineList();
+
+/* attach dragstart to palette items (works with earlier generic handlers) */
+document.querySelectorAll('.tool[draggable="true"]').forEach(el => {
+  el.addEventListener('dragstart', e => {
+    paletteDrag = { type: e.target.dataset.type, w: e.target.offsetWidth * 1.6, h: e.target.offsetHeight, color: window.getComputedStyle(e.target).backgroundColor };
+  });
+});
+
+/* allow play & editor toggles from top menu */
+document.getElementById('closeOnline')?.addEventListener('click', ()=>showMenu());
+
+/* key helper: when in editor and pressing delete, remove selected */
+window.addEventListener('keydown', e => {
+  if (mode === 'editor' && (e.key === 'Delete' || e.key === 'Backspace')) {
+    if (selectedObj) {
+      editorModel.objects = editorModel.objects.filter(o=>o.id !== selectedObj.id);
+      if (selectedObj.type === 'spawn') editorModel.spawn = null;
+      deselect();
+    }
+  }
+});
+
+/* binding: when editor visible, reflect editorModel.objects on draw; when publishing, copy editorModel */
+function startPlayLevel(objects, spawn) {
+  currentObjects = JSON.parse(JSON.stringify(objects || []));
+  currentObjects.forEach(o => {
+    if (!o.color) o.color = o.type==='goal' ? 'gold' : (o.type==='ramp' ? '#996633' : '#654321');
+    if (o.type === 'moving' && !o.extra) o.extra = { dx: 120, speed: 1.4, dir: 1, originX: o.x };
+  });
+  currentSpawn = spawn || findSpawnInObjects(currentObjects) || { x: 80, y: 760 };
+  createPlayerAtSpawn(currentSpawn);
+  menuEl.style.display = 'none';
+  leftPanel.style.display = 'none';
+  onlinePanel.classList.add('hidden');
+  propsPanel.style.display = 'none';
+  mode = (mode === 'editor-playtest') ? 'editor-playtest' : 'play';
+  paused = false;
+  pauseEl.style.display = 'none';
+}
+
+/* helper: createPlayerAtSpawn */
+function createPlayerAtSpawn(spawn) {
+  player = { x: spawn.x || 80, y: spawn.y || 760, vx: 0, vy: 0, r: 18, rot: 0 };
+  camera.x = Math.max(0, Math.min(MAP_W - W, player.x - W/2));
+  camera.y = Math.max(0, Math.min(MAP_H - H, player.y - H/2));
+}
+
+/* allow click on online panel 'close' (if exists) */
+document.getElementById('closeOnline')?.addEventListener('click', ()=> showMenu());
+
+/* finalize: start loop implemented earlier (tick) - the loop is already started above */
+
+/* small helper to load editor model from autosave to editor objects (on open) */
+(function applyAutosaveIfAny(){
+  try {
+    const raw = localStorage.getItem('chaos_editor_autosave_v1');
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (d.objects) editorModel.objects = d.objects;
+    if (d.spawn) editorModel.spawn = d.spawn;
+  } catch(e){}
+})();
+
+/* finished: initial menu is visible */
+showMenu();
+
+/* ensure online list refreshed every time window gains focus (simulate "always active") */
+window.addEventListener('focus', () => refreshOnlineList());
+
+/* expose some functions to global for debugging (optional) */
+window._chaos = { startRandomTest, startPlayLevel, loadOnline, saveOnline, refreshOnlineList };
+
+/* allow copy search result by pressing enter in search input */
+searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') searchBtn.click(); });
+
+/* draw loop integration (already defined above), but we need to ensure console errors not break */
+console.log('chaos ball loaded. open menu to start.');
+</script>
+</body>
+</html>
